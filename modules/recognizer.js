@@ -358,9 +358,6 @@ export function createRecognizer(runtime = {}) {
     if (!nav || !nav.mediaDevices || typeof nav.mediaDevices.getUserMedia !== 'function') {
       throw createTypedError('CAMERA_UNAVAILABLE', '未检测到可用相机，可先用「模拟样本体验」');
     }
-    if (typeof ImageCaptureCtor !== 'function') {
-      throw createTypedError('CAMERA_UNAVAILABLE', '当前环境不支持拍照接口，可先用「模拟样本体验」');
-    }
 
     let stream = null;
     let settled = false;
@@ -396,13 +393,71 @@ export function createRecognizer(runtime = {}) {
         throw createTypedError('NO_CAMERA_TRACK', '未获取到相机画面，请重试');
       }
 
-      const capture = new ImageCaptureCtor(track);
-      const photo = await withTimeout(
-        capture.takePhoto({ mode: 'default', enableSystemPreview: true }),
-        remainingCaptureMs(),
-        'CAPTURE_TIMEOUT',
-        '拍照超时，请保持头部稳定后重试'
-      );
+      let photo;
+      if (typeof ImageCaptureCtor === 'function') {
+        const capture = new ImageCaptureCtor(track);
+        photo = await withTimeout(
+          capture.takePhoto({ mode: 'telephoto', quality: 'high', enableSystemPreview: true }),
+          remainingCaptureMs(),
+          'CAPTURE_TIMEOUT',
+          '拍照超时，请保持头部稳定后重试'
+        );
+      } else {
+        // AIUI Studio simulator can expose a virtual camera stream without
+        // ImageCapture. Capture one frame through video + canvas instead.
+        const doc = getGlobalValue('document');
+        if (!doc || typeof doc.createElement !== 'function') {
+          throw createTypedError('CAMERA_UNAVAILABLE', '当前环境不支持拍照接口，可先用「模拟样本体验」');
+        }
+        const video = doc.createElement('video');
+        video.muted = true;
+        video.playsInline = true;
+        video.srcObject = stream;
+        await withTimeout(
+          Promise.resolve(video.play && video.play()),
+          remainingCaptureMs(),
+          'CAPTURE_TIMEOUT',
+          '打开相机预览超时，请重试'
+        );
+        if (!video.videoWidth || !video.videoHeight) {
+          await withTimeout(
+            new Promise((resolve) => {
+              video.onloadedmetadata = resolve;
+              setTimeout(resolve, 500);
+            }),
+            remainingCaptureMs(),
+            'CAPTURE_TIMEOUT',
+            '等待相机画面超时，请重试'
+          );
+        }
+        const settings = typeof track.getSettings === 'function' ? track.getSettings() : {};
+        const width = video.videoWidth || settings.width || 1280;
+        const height = video.videoHeight || settings.height || 720;
+        const canvas = doc.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext && canvas.getContext('2d');
+        if (!ctx || typeof ctx.drawImage !== 'function') {
+          throw createTypedError('CAMERA_UNAVAILABLE', '当前环境不支持拍照接口，可先用「模拟样本体验」');
+        }
+        ctx.drawImage(video, 0, 0, width, height);
+        photo = await withTimeout(
+          new Promise((resolve, reject) => {
+            if (typeof canvas.toBlob === 'function') {
+              canvas.toBlob((blob) => blob ? resolve(blob) : reject(createTypedError('CAMERA_ERROR', '拍照失败，请重试')), 'image/jpeg', 0.92);
+            } else if (typeof canvas.toDataURL === 'function') {
+              resolve(canvas.toDataURL('image/jpeg', 0.92));
+            } else {
+              reject(createTypedError('CAMERA_UNAVAILABLE', '当前环境不支持拍照接口，可先用「模拟样本体验」'));
+            }
+          }),
+          remainingCaptureMs(),
+          'CAPTURE_TIMEOUT',
+          '拍照超时，请保持头部稳定后重试'
+        );
+        video.pause && video.pause();
+        video.srcObject = null;
+      }
 
       if (isCancelled()) {
         return { cancelled: true };

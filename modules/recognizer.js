@@ -340,6 +340,12 @@ export function createRecognizer(runtime = {}) {
     return runtime.ImageCapture || getGlobalValue('ImageCapture') || null;
   }
 
+  function getWxCamera() {
+    const wx = runtime.wx || getGlobalValue('wx') || null;
+    if (!wx || !wx.media || typeof wx.media.createCameraContext !== 'function') return null;
+    try { return wx.media.createCameraContext(); } catch (_err) { return null; }
+  }
+
   function getLanguageModel() {
     return runtime.LanguageModel || getGlobalValue('LanguageModel') || null;
   }
@@ -352,6 +358,23 @@ export function createRecognizer(runtime = {}) {
 
   async function capturePhoto(options = {}) {
     const isCancelled = typeof options.isCancelled === 'function' ? options.isCancelled : () => false;
+    const wxCamera = getWxCamera();
+    if (wxCamera && typeof wxCamera.takePhoto === 'function') {
+      const shot = await withTimeout(
+        wxCamera.takePhoto({ mode: 'telephoto', quality: 'high', enableSystemPreview: true }),
+        captureTimeoutMs,
+        'CAPTURE_TIMEOUT',
+        '拍照超时，请保持头部稳定后重试'
+      );
+      if (isCancelled()) return { cancelled: true };
+      const data = shot && (shot.data || shot.arrayBuffer || shot);
+      const mime = (shot && (shot.mimeType || shot.type)) || 'image/jpeg';
+      const imageUrl = await blobToDataUrl(
+        data instanceof ArrayBuffer ? { arrayBuffer: async () => data, type: mime } : data,
+        mime
+      );
+      return { cancelled: false, imageUrl, size: data && data.byteLength ? data.byteLength : 0, type: mime };
+    }
     const nav = getNavigator();
     const ImageCaptureCtor = getImageCaptureCtor();
 
@@ -403,60 +426,7 @@ export function createRecognizer(runtime = {}) {
           '拍照超时，请保持头部稳定后重试'
         );
       } else {
-        // AIUI Studio simulator can expose a virtual camera stream without
-        // ImageCapture. Capture one frame through video + canvas instead.
-        const doc = getGlobalValue('document');
-        if (!doc || typeof doc.createElement !== 'function') {
-          throw createTypedError('CAMERA_UNAVAILABLE', '当前环境不支持拍照接口，可先用「模拟样本体验」');
-        }
-        const video = doc.createElement('video');
-        video.muted = true;
-        video.playsInline = true;
-        video.srcObject = stream;
-        await withTimeout(
-          Promise.resolve(video.play && video.play()),
-          remainingCaptureMs(),
-          'CAPTURE_TIMEOUT',
-          '打开相机预览超时，请重试'
-        );
-        if (!video.videoWidth || !video.videoHeight) {
-          await withTimeout(
-            new Promise((resolve) => {
-              video.onloadedmetadata = resolve;
-              setTimeout(resolve, 500);
-            }),
-            remainingCaptureMs(),
-            'CAPTURE_TIMEOUT',
-            '等待相机画面超时，请重试'
-          );
-        }
-        const settings = typeof track.getSettings === 'function' ? track.getSettings() : {};
-        const width = video.videoWidth || settings.width || 1280;
-        const height = video.videoHeight || settings.height || 720;
-        const canvas = doc.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext && canvas.getContext('2d');
-        if (!ctx || typeof ctx.drawImage !== 'function') {
-          throw createTypedError('CAMERA_UNAVAILABLE', '当前环境不支持拍照接口，可先用「模拟样本体验」');
-        }
-        ctx.drawImage(video, 0, 0, width, height);
-        photo = await withTimeout(
-          new Promise((resolve, reject) => {
-            if (typeof canvas.toBlob === 'function') {
-              canvas.toBlob((blob) => blob ? resolve(blob) : reject(createTypedError('CAMERA_ERROR', '拍照失败，请重试')), 'image/jpeg', 0.92);
-            } else if (typeof canvas.toDataURL === 'function') {
-              resolve(canvas.toDataURL('image/jpeg', 0.92));
-            } else {
-              reject(createTypedError('CAMERA_UNAVAILABLE', '当前环境不支持拍照接口，可先用「模拟样本体验」'));
-            }
-          }),
-          remainingCaptureMs(),
-          'CAPTURE_TIMEOUT',
-          '拍照超时，请保持头部稳定后重试'
-        );
-        video.pause && video.pause();
-        video.srcObject = null;
+        throw createTypedError('CAMERA_UNAVAILABLE', '当前环境不支持拍照接口，可先用「模拟样本体验」');
       }
 
       if (isCancelled()) {

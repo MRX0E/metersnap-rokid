@@ -6,7 +6,10 @@
   "widgets": [
     {
       "path": "widgets/summary/index",
-      "family": "1x2"
+      "family": "1x2",
+      "placement": "persistent",
+      "displayName": "巡检报读",
+      "description": "展示今日巡检次数、异常项计数与最近一条读数摘要。"
     }
   ],
   "window": {

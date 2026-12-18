@@ -1,27 +1,6 @@
 <script def>
 {
-  "family": "1x2",
-  "description": "巡检报读桌面小卡片：展示今日巡检次数、异常项计数与最近一条读数摘要。",
-  "usingComponents": {},
-  "schema": {
-    "data": {
-      "type": "object",
-      "properties": {
-        "todayCount": {
-          "type": "number",
-          "description": "今日巡检次数"
-        },
-        "abnormalCount": {
-          "type": "number",
-          "description": "今日异常项数"
-        },
-        "latestLine": {
-          "type": "string",
-          "description": "最近一条读数摘要"
-        }
-      }
-    }
-  }
+  "widget": { "family": "1x2" }
 }
 </script>
 

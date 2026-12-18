@@ -1,0 +1,11 @@
+{
+  "name": "metersnap-agent",
+  "version": "1.0.0",
+  "description": "巡检报读 (MeterSnap) — Rokid AIUI 免手仪表/铭牌拍照报读与异常台账智能体",
+  "type": "module",
+  "private": true,
+  "scripts": {},
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

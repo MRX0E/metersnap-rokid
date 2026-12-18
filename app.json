@@ -1,0 +1,20 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/history/index"
+  ],
+  "widgets": [
+    {
+      "path": "widgets/summary/index",
+      "family": "1x2"
+    }
+  ],
+  "window": {
+    "navigationBarTitleText": "巡检报读",
+    "backgroundColor": "#000000",
+    "backgroundTextStyle": "dark"
+  },
+  "permissions": [
+    "CAMERA"
+  ]
+}
